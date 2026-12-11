@@ -13,15 +13,15 @@ async def signup(payload: SignUpRequest):
     supabase = get_supabase_anon()
     admin = get_supabase_admin()
     try:
-        res = supabase.auth.sign_up(
+        res = admin.auth.admin.create_user(
             {
                 "email": payload.email,
                 "password": payload.password,
-                "options": {"data": {"full_name": payload.full_name}},
+                "email_confirm": True,
+                "user_metadata": {"full_name": payload.full_name},
             }
         )
         user = getattr(res, "user", None)
-        session = getattr(res, "session", None)
         if not user:
             raise HTTPException(status_code=400, detail="No se pudo crear el usuario.")
 
@@ -33,6 +33,11 @@ async def signup(payload: SignUpRequest):
                 "tastes": [],
             }
         ).execute()
+
+        login_res = supabase.auth.sign_in_with_password(
+            {"email": payload.email, "password": payload.password}
+        )
+        session = getattr(login_res, "session", None)
 
         return {
             "user_id": str(user.id),
