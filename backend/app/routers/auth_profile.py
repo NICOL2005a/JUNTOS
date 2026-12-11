@@ -28,12 +28,10 @@ async def signup(payload: SignUpRequest):
         admin.table("profiles").upsert(
             {
                 "id": str(user.id),
-         if (res.access_token) {
-        window.localStorage.setItem("juntos_access_token", res.access_token);
-        router.push("/profile");
-      } else {
-        setError("¡Cuenta creada! Revisa tu correo para confirmarla y luego inicia sesión.");
-      }
+                "full_name": payload.full_name,
+                "bio": "",
+                "tastes": [],
+            }
         ).execute()
 
         return {
