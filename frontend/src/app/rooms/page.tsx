@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Image as ImageIcon, MessageCircle, Plus, Users, Vote } from "lucide-react";
+import { Image as ImageIcon, MessageCircle, Plus, Trash2, Users, Vote } from "lucide-react";
 import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { apiRequest, RoomItem } from "@/lib/api";
@@ -35,6 +35,16 @@ export default function RoomsPage() {
       setMsg(`¡Te uniste a ${joined.name}!`);
     } catch (err: unknown) {
       setMsg(err instanceof Error ? err.message : "No se encontró ese código.");
+    }
+  }
+
+  async function handleDeleteRoom(roomId: string, roomName: string) {
+    if (!window.confirm(`¿Eliminar o salir de "${roomName}"?`)) return;
+    try {
+      await apiRequest(`/api/v1/rooms/${roomId}`, { method: "DELETE" });
+      setRooms((prev) => prev.filter((r) => r.id !== roomId));
+    } catch (err: unknown) {
+      setMsg(err instanceof Error ? err.message : "No se pudo eliminar la Room.");
     }
   }
 
@@ -102,7 +112,7 @@ export default function RoomsPage() {
                   <p className="text-[11px] text-[#2D2A32]/70">
                     Código: <code className="bg-white px-1.5 py-0.5 rounded border">{room.invite_code}</code>
                   </p>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1.5">
                     <Link
                       href={`/chat?room=${room.id}&name=${encodeURIComponent(room.name)}`}
                       className="win9x-btn py-1.5 rounded-lg bg-[#8BD3FF] font-pixel text-base flex items-center justify-center gap-1"
@@ -121,6 +131,13 @@ export default function RoomsPage() {
                     >
                       <ImageIcon className="w-3.5 h-3.5" /> Galería
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRoom(room.id, room.name)}
+                      className="win9x-btn py-1.5 rounded-lg bg-[#FF8A8A] font-pixel text-base flex items-center justify-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Borrar
+                    </button>
                   </div>
                 </div>
               </RetroWindow>

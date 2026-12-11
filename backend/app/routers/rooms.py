@@ -185,3 +185,21 @@ async def upload_room_cover(
         raise HTTPException(status_code=404, detail="Room no encontrada.")
     members_res = admin.table("room_members").select("user_id").eq("room_id", room_id).execute()
     return RoomResponse(**res.data[0], member_count=len(members_res.data or []), max_members=20)
+
+@router.delete("/{room_id}")
+async def delete_or_leave_room(
+    room_id: str,
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    admin = get_supabase_admin()
+    room_res = admin.table("rooms").select("id, created_by").eq("id", room_id).limit(1).execute()
+    if not room_res.data:
+        raise HTTPException(status_code=404, detail="Room no encontrada.")
+    room = room_res.data[0]
+
+    if room.get("created_by") == current_user.id:
+        admin.table("rooms").delete().eq("id", room_id).execute()
+        return {"deleted": True, "action": "deleted", "room_id": room_id}
+
+    admin.table("room_members").delete().eq("room_id", room_id).eq("user_id", current_user.id).execute()
+    return {"deleted": True, "action": "left", "room_id": room_id}

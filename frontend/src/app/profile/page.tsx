@@ -1,14 +1,17 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Camera, Heart, History, KeyRound, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Camera, Heart, History, KeyRound, LogOut, Plus } from "lucide-react";
 import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { apiRequest } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 
 const DEFAULT_TASTES = ["Viajes", "Música", "Comida", "Deportes", "Arte"];
 
 export default function ProfilePage() {
+  const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -98,6 +101,14 @@ export default function ProfilePage() {
     } catch (err: unknown) {
       setStatusMsg(err instanceof Error ? err.message : "No se pudo unir a la Room.");
     }
+  }
+
+  async function handleLogout() {
+    window.localStorage.removeItem("juntos_access_token");
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    router.push("/login");
   }
 
   return (
@@ -236,6 +247,14 @@ export default function ProfilePage() {
             {statusMsg && (
               <p className="text-xs font-semibold text-[#0054E3]">{statusMsg}</p>
             )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="win9x-btn w-full py-2 rounded-xl bg-[#FF8A8A] text-[#2D2A32] font-pixel text-xl flex items-center justify-center gap-1.5 mt-2"
+            >
+              <LogOut className="w-4 h-4" /> Cerrar sesión
+            </button>
           </div>
         </RetroWindow>
       </main>
