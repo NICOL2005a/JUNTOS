@@ -9,10 +9,10 @@ import { apiRequest } from "@/lib/api";
 const DEFAULT_TASTES = ["Viajes", "Música", "Comida", "Deportes", "Arte"];
 
 export default function ProfilePage() {
-  const [fullName, setFullName] = useState("Claudia");
-  const [bio, setBio] = useState("Fan de los cafés retro, conciertos indie y salidas con amigos.");
+  const [fullName, setFullName] = useState("");
+  const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [tastes, setTastes] = useState<string[]>(["Viajes", "Música", "Comida"]);
+  const [tastes, setTastes] = useState<string[]>([]);
   const [customTaste, setCustomTaste] = useState("");
   const [showAddTaste, setShowAddTaste] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
@@ -23,12 +23,18 @@ export default function ProfilePage() {
       "/api/v1/profile"
     )
       .then((p) => {
-        if (p.full_name) setFullName(p.full_name);
-        if (p.bio !== undefined) setBio(p.bio);
-        if (p.avatar_url) setAvatarUrl(p.avatar_url);
-        if (p.tastes?.length) setTastes(p.tastes);
+        setFullName(p.full_name || "");
+        setBio(p.bio || "");
+        setAvatarUrl(p.avatar_url || null);
+        setTastes(p.tastes || []);
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        setStatusMsg(
+          err instanceof Error
+            ? `Inicia sesión para cargar tu perfil (${err.message}).`
+            : "Inicia sesión para cargar tu perfil."
+        );
+      });
   }, []);
 
   function toggleTaste(tag: string) {
@@ -54,8 +60,10 @@ export default function ProfilePage() {
         body: JSON.stringify({ full_name: fullName, bio, tastes })
       });
       setStatusMsg("¡Perfil guardado correctamente!");
-    } catch {
-      setStatusMsg("Cambios guardados en modo local.");
+    } catch (err: unknown) {
+      setStatusMsg(
+        err instanceof Error ? err.message : "No se pudo guardar el perfil."
+      );
     }
   }
 
@@ -71,9 +79,10 @@ export default function ProfilePage() {
       });
       if (updated.avatar_url) setAvatarUrl(updated.avatar_url);
       setStatusMsg("Avatar actualizado en Supabase Storage.");
-    } catch {
-      setAvatarUrl(URL.createObjectURL(file));
-      setStatusMsg("Vista previa de avatar actualizada.");
+    } catch (err: unknown) {
+      setStatusMsg(
+        err instanceof Error ? err.message : "No se pudo subir el avatar."
+      );
     }
   }
 
@@ -100,10 +109,10 @@ export default function ProfilePage() {
               <div className="relative">
                 <div className="w-20 h-20 rounded-full border-2 border-[#2D2A32] bg-[#FFF394] overflow-hidden flex items-center justify-center shadow-[3px_3px_0_#2D2A32]">
                   {avatarUrl ? (
-                    <img src={avatarUrl} alt={fullName} className="w-full h-full object-cover" />
+                    <img src={avatarUrl} alt={fullName || "Avatar"} className="w-full h-full object-cover" />
                   ) : (
                     <span className="font-pixel text-4xl text-[#2D2A32]">
-                      {fullName.charAt(0).toUpperCase()}
+                      {(fullName || "U").charAt(0).toUpperCase()}
                     </span>
                   )}
                 </div>
@@ -120,6 +129,7 @@ export default function ProfilePage() {
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
+                placeholder="Tu nombre"
                 className="win9x-inset w-full px-3 py-1.5 rounded-lg text-sm"
               />
             </div>
@@ -130,6 +140,7 @@ export default function ProfilePage() {
                 rows={2}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
+                placeholder="Cuéntale a tu grupo qué planes te gustan..."
                 className="win9x-inset w-full px-3 py-1.5 rounded-lg text-sm"
               />
             </div>
