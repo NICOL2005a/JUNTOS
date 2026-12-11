@@ -1,9 +1,6 @@
 import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "https://juntos-production-f26411d3.up.railway.app")
-  .trim()
-  .replace(/^["']|["']$/g, "")
-  .replace(/\/+$/, "");
+
 from app.core.auth import CurrentUser, get_current_user
 from app.core.supabase_client import get_supabase_admin, get_supabase_anon
 from app.schemas.models import LoginRequest, ProfileResponse, ProfileUpdateRequest, SignUpRequest
