@@ -6,33 +6,21 @@ import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { apiRequest, CalendarEventItem } from "@/lib/api";
 
-const DEMO_EVENTS: CalendarEventItem[] = [
-  {
-    id: "cal-1",
-    title: "Cine + Tacos (Amigos del cole)",
-    location_name: "Cinépolis Plaza Jardín",
-    start_at: "2026-12-18T19:30:00"
-  },
-  {
-    id: "cal-2",
-    title: "Brunch en pareja <3",
-    location_name: "Café Retro Roma",
-    start_at: "2026-12-21T11:00:00"
-  }
-];
-
 export default function CalendarPage() {
-  const [events, setEvents] = useState<CalendarEventItem[]>(DEMO_EVENTS);
-  const [selectedDay, setSelectedDay] = useState<number>(18);
+  const [events, setEvents] = useState<CalendarEventItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedDay, setSelectedDay] = useState<number>(new Date().getDate());
   const [newTitle, setNewTitle] = useState("");
   const [newLocation, setNewLocation] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     apiRequest<CalendarEventItem[]>("/api/v1/calendar")
-      .then((res) => {
-        if (res.length) setEvents(res);
+      .then((res) => setEvents(res))
+      .catch((err: unknown) => {
+        setErrorMsg(err instanceof Error ? err.message : "No se pudo cargar el calendario.");
       })
-      .catch(() => {});
+      .finally(() => setLoading(false));
   }, []);
 
   const markedDays = new Set(
@@ -42,6 +30,7 @@ export default function CalendarPage() {
   async function handleAddEvent(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) return;
+    setErrorMsg(null);
     const startAt = `2026-12-${String(selectedDay).padStart(2, "0")}T19:00:00Z`;
     try {
       const created = await apiRequest<CalendarEventItem>("/api/v1/calendar", {
@@ -53,19 +42,11 @@ export default function CalendarPage() {
         })
       });
       setEvents((prev) => [...prev, created]);
-    } catch {
-      setEvents((prev) => [
-        ...prev,
-        {
-          id: `local-${Date.now()}`,
-          title: newTitle.trim(),
-          location_name: newLocation.trim(),
-          start_at: startAt
-        }
-      ]);
+      setNewTitle("");
+      setNewLocation("");
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "No se pudo agendar el evento.");
     }
-    setNewTitle("");
-    setNewLocation("");
   }
 
   return (
@@ -108,24 +89,38 @@ export default function CalendarPage() {
 
         <RetroWindow title="Tus próximas salidas">
           <div className="space-y-2">
-            {events.map((ev) => (
-              <div key={ev.id} className="win9x-inset rounded-xl p-2.5 flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-bold text-sm">{ev.title}</p>
-                  <p className="text-xs text-[#2D2A32]/80 flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-[#FF4FA3]" />
-                    {ev.location_name || "Lugar por definir"}
-                  </p>
+            {loading ? (
+              <p className="text-xs text-[#2D2A32]/75">Cargando salidas...</p>
+            ) : events.length === 0 ? (
+              <p className="text-xs text-[#2D2A32]/80 win9x-inset rounded-xl p-2.5">
+                No tienes salidas agendadas todavía. ¡Agenda la primera abajo!
+              </p>
+            ) : (
+              events.map((ev) => (
+                <div key={ev.id} className="win9x-inset rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-sm">{ev.title}</p>
+                    <p className="text-xs text-[#2D2A32]/80 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-[#FF4FA3]" />
+                      {ev.location_name || "Lugar por definir"}
+                    </p>
+                  </div>
+                  <span className="px-2 py-1 rounded bg-[#8BD3FF] border border-[#2D2A32] font-pixel text-sm shrink-0 flex items-center gap-1">
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    {new Date(ev.start_at).toLocaleDateString("es-MX", {
+                      day: "2-digit",
+                      month: "short"
+                    })}
+                  </span>
                 </div>
-                <span className="px-2 py-1 rounded bg-[#8BD3FF] border border-[#2D2A32] font-pixel text-sm shrink-0 flex items-center gap-1">
-                  <CalendarDays className="w-3.5 h-3.5" />
-                  {new Date(ev.start_at).toLocaleDateString("es-MX", {
-                    day: "2-digit",
-                    month: "short"
-                  })}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
+
+            {errorMsg && (
+              <p className="text-xs bg-[#FFF394] border border-[#2D2A32] rounded-lg px-2.5 py-1.5">
+                {errorMsg}
+              </p>
+            )}
 
             <form onSubmit={handleAddEvent} className="pt-2 border-t border-dashed border-[#2D2A32]/30 space-y-2">
               <p className="font-pixel text-base text-[#0054E3]">
