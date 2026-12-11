@@ -34,15 +34,63 @@ export default function LoginPage() {
     }
   }
 
-  async function handleOAuth(provider: "google" | "apple") {
+async function handleOAuth(provider: "google" | "apple") {
+    setError(null);
     if (!supabase) {
-      router.push("/home");
+      setError("Supabase no está configurado en el frontend.");
       return;
     }
-    await supabase.auth.signInWithOAuth({
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}/home` }
     });
+    if (oauthError) {
+      setError(`No se pudo iniciar con ${provider}: ${oauthError.message}`);
+    }
+  }
+
+  async function handleForgotPassword() {
+    setError(null);
+    if (!email) {
+      setError("Escribe primero tu correo arriba para enviarte el enlace.");
+      return;
+    }
+    if (!supabase) {
+      setError("Supabase no está configurado en el frontend.");
+      return;
+    }
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/login`
+    });
+    setError(
+      resetError
+        ? resetError.message
+        : "Te enviamos un enlace de recuperación a tu correo."
+    );
+  }
+    if (oauthError) {
+      setError(`No se pudo iniciar con ${provider}: ${oauthError.message}`);
+    }
+  }
+
+  async function handleForgotPassword() {
+    setError(null);
+    if (!email) {
+      setError("Escribe primero tu correo arriba para enviarte el enlace.");
+      return;
+    }
+    if (!supabase) {
+      setError("Supabase no está configurado.");
+      return;
+    }
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/login`
+    });
+    setError(
+      resetError
+        ? resetError.message
+        : "Te enviamos un enlace de recuperación a tu correo."
+    );
   }
 
   return (
@@ -81,12 +129,11 @@ export default function LoginPage() {
               />
               <button
                 type="button"
-                onClick={() => setError("Te enviaremos un enlace de recuperación a tu correo.")}
+                onClick={handleForgotPassword}
                 className="text-xs text-[#0054E3] underline mt-1"
               >
                 ¿Olvidaste tu contraseña?
               </button>
-            </div>
 
             {error && (
               <p className="text-xs bg-[#FFF394] border border-[#2D2A32] rounded-lg px-2.5 py-1.5">
