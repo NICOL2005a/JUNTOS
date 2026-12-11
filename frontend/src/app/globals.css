@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --win-bg: #ece9d8;
+  --win-border-dark: #2d2a32;
+}
+
+body {
+  min-height: 100vh;
+  background-color: #7cc6ff;
+  background-image:
+    radial-gradient(circle at 18% 15%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 28%),
+    radial-gradient(circle at 82% 20%, rgba(255, 240, 248, 0.75) 0%, rgba(255, 255, 255, 0) 32%),
+    linear-gradient(180deg, #6dc2ff 0%, #aee4ff 48%, #d7f8d3 78%, #88df7d 100%);
+  background-attachment: fixed;
+  color: #1f1d2b;
+}
+
+.retro-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.35) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.win9x-panel {
+  background: #f5f2ea;
+  border: 2px solid #2d2a32;
+  box-shadow:
+    inset 2px 2px 0px #ffffff,
+    inset -2px -2px 0px #b9b4a8,
+    4px 4px 0px #2d2a32;
+}
+
+.win9x-inset {
+  background: #ffffff;
+  border: 2px solid #2d2a32;
+  box-shadow: inset 2px 2px 0px #c9c3b8;
+}
+
+.win9x-btn {
+  border: 2px solid #2d2a32;
+  box-shadow:
+    inset 1px 1px 0px rgba(255, 255, 255, 0.85),
+    0 3px 0 #2d2a32;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.win9x-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 1px 1px 0px rgba(255, 255, 255, 0.6),
+    0 1px 0 #2d2a32;
+}
+
+.win9x-titlebar {
+  background: linear-gradient(90deg, #0054e3 0%, #3d95ff 65%, #ff66b3 100%);
+}
+
+.win9x-titlebar-pink {
+  background: linear-gradient(90deg, #ff4fa3 0%, #ff8bc8 60%, #8bd3ff 100%);
+}
+
+.pixel-sparkle {
+  animation: twinkle 2.2s infinite ease-in-out;
+}
+
+@keyframes twinkle {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.18) rotate(8deg);
+    opacity: 1;
+  }
+}

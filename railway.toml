@@ -1,0 +1,11 @@
+# Configuración de referencia para Railway (2 servicios en el mismo repositorio)
+# Servicio 1 (Backend FastAPI): Root Directory = backend, Dockerfile = backend/Dockerfile, Healthcheck = /health
+# Servicio 2 (Frontend Next.js): Root Directory = frontend, Dockerfile = frontend/Dockerfile
+
+[build]
+builder = "DOCKERFILE"
+
+[deploy]
+healthcheckPath = "/health"
+healthcheckTimeout = 100
+restartPolicyType = "ON_FAILURE"

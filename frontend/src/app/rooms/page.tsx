@@ -1,0 +1,142 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { Image as ImageIcon, MessageCircle, Plus, Users, Vote } from "lucide-react";
+import { BottomNav } from "@/components/retro/BottomNav";
+import { RetroWindow } from "@/components/retro/RetroWindow";
+import { apiRequest, RoomItem } from "@/lib/api";
+
+const DEMO_ROOMS: RoomItem[] = [
+  {
+    id: "room-pareja",
+    name: "Pareja <3",
+    description: "Citas románticas de fin de semana",
+    icon_key: "heart",
+    invite_code: "love2026",
+    member_count: 2,
+    max_members: 20
+  },
+  {
+    id: "room-cole",
+    name: "Amigos del cole",
+    description: "Salidas de viernes y cumpleaños",
+    icon_key: "sparkles",
+    invite_code: "cole1234",
+    member_count: 7,
+    max_members: 20
+  },
+  {
+    id: "room-familia",
+    name: "Familia",
+    description: "Comidas de domingo y paseos",
+    icon_key: "home",
+    invite_code: "fam9988",
+    member_count: 11,
+    max_members: 20
+  }
+];
+
+export default function RoomsPage() {
+  const [rooms, setRooms] = useState<RoomItem[]>(DEMO_ROOMS);
+  const [inviteCode, setInviteCode] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiRequest<RoomItem[]>("/api/v1/rooms")
+      .then((res) => {
+        if (res.length) setRooms(res);
+      })
+      .catch(() => {});
+  }, []);
+
+  async function handleJoin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inviteCode.trim()) return;
+    try {
+      const joined = await apiRequest<RoomItem>("/api/v1/rooms/join", {
+        method: "POST",
+        body: JSON.stringify({ invite_code: inviteCode.trim() })
+      });
+      setRooms((prev) => [joined, ...prev.filter((r) => r.id !== joined.id)]);
+      setInviteCode("");
+      setMsg(`¡Te uniste a ${joined.name}!`);
+    } catch (err: unknown) {
+      setMsg(err instanceof Error ? err.message : "No se encontró ese código.");
+    }
+  }
+
+  return (
+    <div className="flex-1 flex flex-col">
+      <main className="flex-1 p-3.5 space-y-3.5">
+        <div className="flex items-center justify-between pt-1">
+          <h1 className="font-pixel text-4xl text-[#0054E3]">Mis Rooms</h1>
+          <Link
+            href="/rooms/create"
+            className="win9x-btn px-3 py-1.5 rounded-xl bg-[#FF66B3] text-white font-pixel text-xl flex items-center gap-1"
+          >
+            <Plus className="w-4 h-4" /> Crear Room
+          </Link>
+        </div>
+
+        <RetroWindow title="Unirse por código">
+          <form onSubmit={handleJoin} className="flex gap-2">
+            <input
+              type="text"
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value)}
+              placeholder="Ingresa código (ej. cole1234)"
+              className="win9x-inset flex-1 px-3 py-1.5 rounded-lg text-xs"
+            />
+            <button
+              type="submit"
+              className="win9x-btn px-3 py-1.5 rounded-lg bg-[#7EF29D] font-pixel text-base"
+            >
+              Unirse
+            </button>
+          </form>
+          {msg && <p className="text-xs text-[#0054E3] mt-1.5 font-semibold">{msg}</p>}
+        </RetroWindow>
+
+        <div className="space-y-3">
+          {rooms.map((room) => (
+            <RetroWindow key={room.id} title={room.name} pink={room.icon_key === "heart"}>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#2D2A32]/85">{room.description || "Sin descripción"}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#FFF394] border border-[#2D2A32] font-pixel text-sm flex items-center gap-1 shrink-0">
+                    <Users className="w-3 h-3" /> {room.member_count} / {room.max_members}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#2D2A32]/70">
+                  Código: <code className="bg-white px-1.5 py-0.5 rounded border">{room.invite_code}</code>
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <Link
+                    href={`/chat?room=${room.id}&name=${encodeURIComponent(room.name)}`}
+                    className="win9x-btn py-1.5 rounded-lg bg-[#8BD3FF] font-pixel text-base flex items-center justify-center gap-1"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> Chat
+                  </Link>
+                  <Link
+                    href={`/vote?room=${room.id}`}
+                    className="win9x-btn py-1.5 rounded-lg bg-[#FFF394] font-pixel text-base flex items-center justify-center gap-1"
+                  >
+                    <Vote className="w-3.5 h-3.5" /> Votar
+                  </Link>
+                  <Link
+                    href={`/gallery?room=${room.id}`}
+                    className="win9x-btn py-1.5 rounded-lg bg-[#C5B4FF] font-pixel text-base flex items-center justify-center gap-1"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" /> Galería
+                  </Link>
+                </div>
+              </div>
+            </RetroWindow>
+          ))}
+        </div>
+      </main>
+      <BottomNav />
+    </div>
+  );
+}
