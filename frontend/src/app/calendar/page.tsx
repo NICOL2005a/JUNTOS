@@ -6,20 +6,24 @@ import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { apiRequest, CalendarEventItem } from "@/lib/api";
 
+const YEAR = 2026;
+const MONTH_INDEX = 11; // 11 = Diciembre (0-indexado)
+const DAYS_IN_MONTH = 31;
+// getDay(): 0=Dom, 1=Lun, 2=Mar... -> (getDay() + 6) % 7 convierte a 0=Lun, 1=Mar...
+const LEADING_EMPTY_DAYS = (new Date(YEAR, MONTH_INDEX, 1).getDay() + 6) % 7;
+
 export default function CalendarPage() {
   const [events, setEvents] = useState<CalendarEventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState<number>(new Date().getDate());
   const [newTitle, setNewTitle] = useState("");
   const [newLocation, setNewLocation] = useState("");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     apiRequest<CalendarEventItem[]>("/api/v1/calendar")
       .then((res) => setEvents(res))
-      .catch((err: unknown) => {
-        setErrorMsg(err instanceof Error ? err.message : "No se pudo cargar el calendario.");
-      })
+      .catch(() => setEvents([]))
       .finally(() => setLoading(false));
   }, []);
 
@@ -30,7 +34,7 @@ export default function CalendarPage() {
   async function handleAddEvent(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    setErrorMsg(null);
+    setError("");
     const startAt = `2026-12-${String(selectedDay).padStart(2, "0")}T19:00:00Z`;
     try {
       const created = await apiRequest<CalendarEventItem>("/api/v1/calendar", {
@@ -44,18 +48,18 @@ export default function CalendarPage() {
       setEvents((prev) => [...prev, created]);
       setNewTitle("");
       setNewLocation("");
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "No se pudo agendar el evento.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo agendar el evento.");
     }
   }
 
   async function handleDeleteEvent(eventId: string) {
-    if (!window.confirm("¿Eliminar esta salida del calendario?")) return;
+    setError("");
     try {
       await apiRequest(`/api/v1/calendar/${eventId}`, { method: "DELETE" });
       setEvents((prev) => prev.filter((ev) => ev.id !== eventId));
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "No se pudo eliminar el evento.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar el evento.");
     }
   }
 
@@ -71,7 +75,10 @@ export default function CalendarPage() {
             ))}
           </div>
           <div className="grid grid-cols-7 gap-1 text-center">
-            {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
+            {Array.from({ length: LEADING_EMPTY_DAYS }, (_, i) => (
+              <div key={`empty-${i}`} />
+            ))}
+            {Array.from({ length: DAYS_IN_MONTH }, (_, i) => i + 1).map((day) => {
               const isMarked = markedDays.has(day);
               const isSelected = selectedDay === day;
               return (
@@ -100,19 +107,19 @@ export default function CalendarPage() {
         <RetroWindow title="Tus próximas salidas">
           <div className="space-y-2">
             {loading ? (
-              <p className="text-xs text-[#2D2A32]/75">Cargando salidas...</p>
+              <p className="text-xs text-[#2D2A32]/70">Cargando eventos...</p>
             ) : events.length === 0 ? (
-              <p className="text-xs text-[#2D2A32]/80 win9x-inset rounded-xl p-2.5">
-                No tienes salidas agendadas todavía. ¡Agenda la primera abajo!
+              <p className="text-xs text-[#2D2A32]/70">
+                Aún no tienes salidas agendadas. Selecciona un día arriba para agregar una.
               </p>
             ) : (
               events.map((ev) => (
                 <div key={ev.id} className="win9x-inset rounded-xl p-2.5 flex items-center justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-sm">{ev.title}</p>
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm truncate">{ev.title}</p>
                     <p className="text-xs text-[#2D2A32]/80 flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-[#FF4FA3]" />
-                      {ev.location_name || "Lugar por definir"}
+                      <MapPin className="w-3 h-3 text-[#FF4FA3] shrink-0" />
+                      <span className="truncate">{ev.location_name || "Lugar por definir"}</span>
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -126,8 +133,8 @@ export default function CalendarPage() {
                     <button
                       type="button"
                       onClick={() => handleDeleteEvent(ev.id)}
-                      className="win9x-btn p-1.5 rounded bg-[#FF8A8A]"
                       title="Eliminar evento"
+                      className="win9x-btn p-1.5 rounded bg-[#FFD6E7] text-[#B91C1C]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -136,11 +143,7 @@ export default function CalendarPage() {
               ))
             )}
 
-            {errorMsg && (
-              <p className="text-xs bg-[#FFF394] border border-[#2D2A32] rounded-lg px-2.5 py-1.5">
-                {errorMsg}
-              </p>
-            )}
+            {error && <p className="text-xs font-bold text-red-600">{error}</p>}
 
             <form onSubmit={handleAddEvent} className="pt-2 border-t border-dashed border-[#2D2A32]/30 space-y-2">
               <p className="font-pixel text-base text-[#0054E3]">
