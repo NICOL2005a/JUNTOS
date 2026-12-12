@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
@@ -62,30 +63,37 @@ async def create_room(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     admin = get_supabase_admin()
-    _ensure_profile_exists(admin, current_user)
+    try:
+        _ensure_profile_exists(admin, current_user)
+        invite_code = secrets.token_hex(4)
 
-    room_res = (
-        admin.table("rooms")
-        .insert(
-            {
-                "name": payload.name,
-                "description": payload.description,
-                "icon_key": payload.icon_key,
-                "cover_url": payload.cover_url,
-                "created_by": current_user.id,
-            }
+        room_res = (
+            admin.table("rooms")
+            .insert(
+                {
+                    "name": payload.name,
+                    "description": payload.description,
+                    "icon_key": payload.icon_key,
+                    "cover_url": payload.cover_url,
+                    "invite_code": invite_code,
+                    "created_by": current_user.id,
+                }
+            )
+            .execute()
         )
-        .execute()
-    )
-    if not room_res.data:
-        raise HTTPException(status_code=400, detail="No se pudo crear la Room.")
-    room = room_res.data[0]
+        if not room_res.data:
+            raise HTTPException(status_code=400, detail="No se pudo crear la Room.")
+        room = room_res.data[0]
 
-    admin.table("room_members").insert(
-        {"room_id": room["id"], "user_id": current_user.id, "role": "admin"}
-    ).execute()
+        admin.table("room_members").insert(
+            {"room_id": room["id"], "user_id": current_user.id, "role": "admin"}
+        ).execute()
 
-    return RoomResponse(**room, member_count=1, max_members=20)
+        return RoomResponse(**room, member_count=1, max_members=20)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"No se pudo crear la Room: {exc}") from exc
 
 
 @router.post("/join", response_model=RoomResponse)
@@ -185,6 +193,7 @@ async def upload_room_cover(
         raise HTTPException(status_code=404, detail="Room no encontrada.")
     members_res = admin.table("room_members").select("user_id").eq("room_id", room_id).execute()
     return RoomResponse(**res.data[0], member_count=len(members_res.data or []), max_members=20)
+
 
 @router.delete("/{room_id}")
 async def delete_or_leave_room(

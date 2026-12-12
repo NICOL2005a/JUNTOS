@@ -20,21 +20,27 @@ export default function CreateRoomPage() {
   const [description, setDescription] = useState("");
   const [iconKey, setIconKey] = useState("sparkles");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     setLoading(true);
+    setError("");
     try {
       await apiRequest("/api/v1/rooms", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim(), description: description.trim(), icon_key: iconKey })
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim(),
+          icon_key: iconKey
+        })
       });
-    } catch {
-      // Allow preview navigation even without live backend
+      router.push("/rooms");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo crear la Room.");
     } finally {
       setLoading(false);
-      router.push("/rooms");
     }
   }
 
@@ -82,6 +88,8 @@ export default function CreateRoomPage() {
               ))}
             </div>
           </div>
+
+          {error && <p className="text-xs font-bold text-red-600">{error}</p>}
 
           <button
             type="submit"
