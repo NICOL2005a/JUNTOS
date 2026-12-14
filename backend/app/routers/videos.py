@@ -207,6 +207,18 @@ async def convert_extraction_to_plan(
     if not ext_res.data:
         raise HTTPException(status_code=404, detail="Extracción no encontrada.")
     ext = ext_res.data[0]
+    if payload.room_id:
+        existing = (
+            admin.table("plans")
+            .select("*")
+            .eq("room_id", payload.room_id)
+            .eq("video_extraction_id", extraction_id)
+            .in_("status", ["proposed", "voting", "scheduled"])
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            return PlanResponse(**existing.data[0], votes_count=0, user_voted=False)
     tastes = await _get_tastes_for_context(current_user.id, payload.room_id)
     match_pct = compute_match_percentage(
         tastes=tastes,

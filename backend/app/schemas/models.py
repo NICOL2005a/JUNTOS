@@ -231,9 +231,21 @@ class PlanResponse(BaseModel):
     status: PlanStatus = "proposed"
     target_votes: int = 5
     votes_count: int = 0
+    yes_votes: int = 0
+    no_votes: int = 0
     user_voted: bool = False
+    user_vote: Literal["yes", "no"] | None = None
+    is_accepted: bool = False
     scheduled_at: datetime | None = None
     created_at: datetime | None = None
+
+
+class PlanVoteRequest(BaseModel):
+    vote: Literal["yes", "no"] = "yes"
+
+
+class PlanStatusUpdateRequest(BaseModel):
+    status: PlanStatus
 
 
 # ---------- Chat ----------
