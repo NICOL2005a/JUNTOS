@@ -212,3 +212,51 @@ async def delete_or_leave_room(
 
     admin.table("room_members").delete().eq("room_id", room_id).eq("user_id", current_user.id).execute()
     return {"deleted": True, "action": "left", "room_id": room_id}
+
+@router.get("/{room_id}", response_model=RoomResponse)
+async def get_room_detail(
+    room_id: str,
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    admin = get_supabase_admin()
+    members_res = (
+        admin.table("room_members")
+        .select("user_id")
+        .eq("room_id", room_id)
+        .execute()
+    )
+    members = members_res.data or []
+    if not any(m["user_id"] == current_user.id for m in members):
+        raise HTTPException(status_code=403, detail="No perteneces a esta Room.")
+
+    room_res = admin.table("rooms").select("*").eq("id", room_id).limit(1).execute()
+    if not room_res.data:
+        raise HTTPException(status_code=404, detail="Room no encontrada.")
+    return RoomResponse(**room_res.data[0], member_count=len(members), max_members=20)
+
+
+@router.put("/{room_id}", response_model=RoomResponse)
+async def update_room(
+    room_id: str,
+    payload: RoomUpdateRequest,
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    admin = get_supabase_admin()
+    members_res = (
+        admin.table("room_members")
+        .select("user_id")
+        .eq("room_id", room_id)
+        .execute()
+    )
+    members = members_res.data or []
+    if not any(m["user_id"] == current_user.id for m in members):
+        raise HTTPException(status_code=403, detail="No perteneces a esta Room.")
+
+    updates = payload.model_dump(exclude_none=True)
+    if not updates:
+        return await get_room_detail(room_id, current_user)
+
+    res = admin.table("rooms").update(updates).eq("id", room_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Room no encontrada.")
+    return RoomResponse(**res.data[0], member_count=len(members), max_members=20)

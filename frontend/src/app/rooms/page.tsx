@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Image as ImageIcon, MessageCircle, Plus, Trash2, Users, Vote } from "lucide-react";
+import { Image as ImageIcon, MessageCircle, Plus, Settings, Trash2, Users, Vote } from "lucide-react";
 import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { apiRequest, RoomItem } from "@/lib/api";
@@ -103,15 +103,29 @@ export default function RoomsPage() {
             rooms.map((room) => (
               <RetroWindow key={room.id} title={room.name} pink={room.icon_key === "heart"}>
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#2D2A32]/85">{room.description || "Sin descripción"}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#FFF394] border border-[#2D2A32] font-pixel text-sm flex items-center gap-1 shrink-0">
-                      <Users className="w-3 h-3" /> {room.member_count} / {room.max_members}
+                  <Link href={`/rooms/${room.id}`} className="block space-y-1.5 hover:opacity-90">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[#2D2A32]/85 font-semibold underline decoration-dotted">
+                        {room.description || "Sin descripción (toca para abrir Room)"}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF394] border border-[#2D2A32] font-pixel text-sm flex items-center gap-1 shrink-0">
+                        <Users className="w-3 h-3" /> {room.member_count} / {room.max_members}
+                      </span>
+                    </div>
+                  </Link>
+
+                  <div className="flex items-center justify-between text-[11px] text-[#2D2A32]/70">
+                    <span>
+                      Código: <code className="bg-white px-1.5 py-0.5 rounded border">{room.invite_code}</code>
                     </span>
+                    <Link
+                      href={`/rooms/${room.id}`}
+                      className="win9x-btn px-2 py-0.5 rounded bg-[#ECE9D8] font-pixel text-sm flex items-center gap-1 text-[#0054E3]"
+                    >
+                      <Settings className="w-3 h-3" /> Abrir / Editar
+                    </Link>
                   </div>
-                  <p className="text-[11px] text-[#2D2A32]/70">
-                    Código: <code className="bg-white px-1.5 py-0.5 rounded border">{room.invite_code}</code>
-                  </p>
+
                   <div className="grid grid-cols-4 gap-1.5">
                     <Link
                       href={`/chat?room=${room.id}&name=${encodeURIComponent(room.name)}`}

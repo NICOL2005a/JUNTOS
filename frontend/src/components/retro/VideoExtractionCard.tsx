@@ -5,15 +5,17 @@ import {
   AlertTriangle,
   ExternalLink,
   MapPin,
+  Send,
   Sparkles,
   Tag,
   Users,
   Vote
 } from "lucide-react";
-import { apiRequest, VideoExtraction } from "@/lib/api";
+import { apiRequest, RoomItem, VideoExtraction } from "@/lib/api";
 
 interface VideoExtractionCardProps {
   extraction: VideoExtraction;
+  roomId?: string;
   onConverted?: () => void;
   onUpdated?: (updated: VideoExtraction) => void;
 }
@@ -98,6 +100,7 @@ function mergePatchedExtraction(
 
 export function VideoExtractionCard({
   extraction,
+  roomId,
   onConverted,
   onUpdated
 }: VideoExtractionCardProps) {
@@ -109,10 +112,39 @@ export function VideoExtractionCard({
   const [priceSummary, setPriceSummary] = useState(extraction.price_summary || "");
   const [saving, setSaving] = useState(false);
   const [convertedMsg, setConvertedMsg] = useState<string | null>(null);
+  const [rooms, setRooms] = useState<RoomItem[]>([]);
+  const [selectedRoomId, setSelectedRoomId] = useState(roomId || "");
 
   useEffect(() => {
     setData(extraction);
   }, [extraction]);
+
+  useEffect(() => {
+    if (roomId) {
+      setSelectedRoomId(roomId);
+      return;
+    }
+    apiRequest<RoomItem[]>("/api/v1/rooms")
+      .then((res) => {
+        setRooms(res);
+        if (res.length > 0) setSelectedRoomId((prev) => prev || res[0].id);
+      })
+      .catch(() => {});
+  }, [roomId]);
+
+  const audiences = (data.recommended_for ?? []).filter(Boolean);
+  const placeLabel = data.place_name || data.city_or_zone || "Por confirmar manualmente";
+  const showZoneUnderPlace =
+    !!data.place_name && !!data.city_or_zone && !normalize(data.formatted_address).includes(normalize(data.city_or_zone));
+  const showAddress =
+    !!data.formatted_address && normalize(data.formatted_address) !== normalize(placeLabel);
+  const priceRange = formatPriceRange(
+    data.estimated_price_min,
+    data.estimated_price_max,
+    data.currency
+  );
+  const showRange = !!priceRange && normalize(priceRange) !== normalize(data.price_summary);
+  const showSummary = summaryIsUseful(data.summary, data.what_is_there);
 
   function applyUpdate(next: VideoExtraction) {
     setData(next);
@@ -169,30 +201,44 @@ export function VideoExtractionCard({
     try {
       await apiRequest(`/api/v1/videos/extractions/${data.id}/to-plan`, {
         method: "POST",
-        body: JSON.stringify({ status: "voting", target_votes: 5 })
+        body: JSON.stringify({
+          room_id: selectedRoomId || undefined,
+          status: "voting",
+          target_votes: 5
+        })
       });
       setConvertedMsg("¡Enviado a votación!");
       onConverted?.();
     } catch {
-      setConvertedMsg("Guardado en vista previa.");
+      setConvertedMsg("No se pudo enviar a votación.");
     } finally {
       setSaving(false);
     }
   }
 
-  const audiences = (data.recommended_for ?? []).filter(Boolean);
-  const placeLabel = data.place_name || data.city_or_zone || "Por confirmar manualmente";
-  const showZoneUnderPlace =
-    !!data.place_name && !!data.city_or_zone && !normalize(data.formatted_address).includes(normalize(data.city_or_zone));
-  const showAddress =
-    !!data.formatted_address && normalize(data.formatted_address) !== normalize(placeLabel);
-  const priceRange = formatPriceRange(
-    data.estimated_price_min,
-    data.estimated_price_max,
-    data.currency
-  );
-  const showRange = !!priceRange && normalize(priceRange) !== normalize(data.price_summary);
-  const showSummary = summaryIsUseful(data.summary, data.what_is_there);
+  async function handleSendToChat() {
+    if (!selectedRoomId) {
+      setConvertedMsg("Elige una Room para enviarlo al chat.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiRequest(`/api/v1/rooms/${selectedRoomId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({
+          content: `Idea compartida: ${data.suggested_title} (${placeLabel}) — ${data.price_summary}`,
+          shared_url: data.source_url,
+          video_extraction_id: data.id || undefined,
+          auto_extract_video: false
+        })
+      });
+      setConvertedMsg("¡Enviado al chat de la Room!");
+    } catch (err: unknown) {
+      setConvertedMsg(err instanceof Error ? err.message : "No se pudo enviar al chat.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="win9x-inset rounded-xl p-3 space-y-2.5 text-sm">
@@ -344,23 +390,47 @@ export function VideoExtractionCard({
           </div>
         </form>
       ) : (
-        <div className="flex flex-wrap gap-2 pt-1">
-          <button
-            type="button"
-            onClick={handleConvertToPlan}
-            disabled={saving}
-            className="win9x-btn flex items-center gap-1 px-3 py-1 rounded-lg bg-[#FF66B3] text-white font-pixel text-base"
-          >
-            <Vote className="w-3.5 h-3.5" />
-            Proponer a votación
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="win9x-btn px-2.5 py-1 rounded-lg bg-[#ECE9D8] font-pixel text-base"
-          >
-            Editar lugar/precio
-          </button>
+        <div className="space-y-2 pt-1">
+          {!roomId && rooms.length > 0 && (
+            <select
+              value={selectedRoomId}
+              onChange={(e) => setSelectedRoomId(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs rounded border border-[#2D2A32] bg-white"
+            >
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  Room: {r.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleConvertToPlan}
+              disabled={saving}
+              className="win9x-btn flex items-center gap-1 px-3 py-1 rounded-lg bg-[#FF66B3] text-white font-pixel text-base"
+            >
+              <Vote className="w-3.5 h-3.5" />
+              Proponer a votación
+            </button>
+            <button
+              type="button"
+              onClick={handleSendToChat}
+              disabled={saving || !selectedRoomId}
+              className="win9x-btn flex items-center gap-1 px-3 py-1 rounded-lg bg-[#8BD3FF] font-pixel text-base"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Mandar al chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="win9x-btn px-2.5 py-1 rounded-lg bg-[#ECE9D8] font-pixel text-base"
+            >
+              Editar lugar/precio
+            </button>
+          </div>
         </div>
       )}
 

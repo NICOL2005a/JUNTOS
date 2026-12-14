@@ -82,10 +82,10 @@ async def send_room_message(
         if match:
             detected_url = match.group(0)
 
-    video_extraction_id: str | None = None
+    video_extraction_id: str | None = payload.video_extraction_id
     ext_resp: VideoExtractResponse | None = None
 
-    if detected_url and payload.auto_extract_video:
+    if not video_extraction_id and detected_url and payload.auto_extract_video:
         platform = detect_platform(detected_url)
         extracted, raw_meta = await extract_video_details_with_gemini(detected_url, payload.content)
         geo = {"formatted_address": None, "latitude": None, "longitude": None, "map_url": None}

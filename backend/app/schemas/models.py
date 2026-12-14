@@ -45,6 +45,13 @@ class RoomCreateRequest(BaseModel):
     cover_url: str | None = None
 
 
+
+class RoomUpdateRequest(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    description: str | None = Field(None, max_length=300)
+    icon_key: str | None = Field(None, max_length=40)
+
+
 class RoomJoinRequest(BaseModel):
     invite_code: str = Field(..., min_length=4, max_length=16)
 
@@ -234,6 +241,7 @@ class PlanResponse(BaseModel):
 class MessageCreateRequest(BaseModel):
     content: str = Field(..., min_length=1, max_length=2000)
     shared_url: str | None = None
+    video_extraction_id: str | None = None
     auto_extract_video: bool = True
 
 
@@ -242,95 +250,4 @@ class MessageResponse(BaseModel):
     room_id: str
     sender_id: str
     sender_name: str | None = None
-    sender_avatar: str | None = None
-    content: str
-    shared_url: str | None = None
-    video_extraction_id: str | None = None
-    extraction: VideoExtractResponse | None = None
-    created_at: datetime | None = None
-
-
-# ---------- Gallery ----------
-class GalleryPhotoCreateRequest(BaseModel):
-    image_url: str
-    caption: str = ""
-    plan_id: str | None = None
-
-
-class GalleryPhotoResponse(BaseModel):
-    id: str
-    room_id: str
-    plan_id: str | None = None
-    uploaded_by: str
-    image_url: str
-    caption: str = ""
-    created_at: datetime | None = None
-
-
-# ---------- Calendar ----------
-class CalendarEventCreateRequest(BaseModel):
-    room_id: str | None = None
-    plan_id: str | None = None
-    title: str = Field(..., min_length=1, max_length=120)
-    location_name: str | None = None
-    latitude: float | None = None
-    longitude: float | None = None
-    start_at: datetime
-    end_at: datetime | None = None
-
-
-class CalendarEventResponse(BaseModel):
-    id: str
-    room_id: str | None = None
-    plan_id: str | None = None
-    created_by: str
-    title: str
-    location_name: str | None = None
-    latitude: float | None = None
-    longitude: float | None = None
-    start_at: datetime
-    end_at: datetime | None = None
-    created_at: datetime | None = None
-
-
-# ---------- AI Assistant ----------
-class AssistantSuggestRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=2000)
-    room_id: str | None = None
-    video_url: str | None = None
-
-
-class AssistantSuggestionItem(BaseModel):
-    title: str
-    category: str
-    place_name: str
-    price_summary: str
-    what_is_there: str
-    match_percentage: int = Field(..., ge=0, le=100)
-    recommended_for: list[str] = Field(default_factory=list)
-    reason: str
-
-
-class AssistantSuggestResponse(BaseModel):
-    reply: str
-    suggestions: list[AssistantSuggestionItem] = Field(default_factory=list)
-    extracted_video: VideoExtractResponse | None = None
-
-
-# ---------- Maps / ETA ----------
-class MapEtaRequest(BaseModel):
-    origin: str = Field(..., description="Dirección o coordenadas 'lat,lng' de origen.")
-    destination: str = Field(..., description="Dirección, nombre del lugar o 'lat,lng' de destino.")
-    mode: Literal["driving", "walking", "transit"] = "driving"
-
-
-class MapEtaResponse(BaseModel):
-    origin: str
-    destination: str
-    formatted_address: str | None = None
-    latitude: float | None = None
-    longitude: float | None = None
-    duration_text: str
-    distance_text: str
-    map_url: str
-    route_url: str
+    sender_
