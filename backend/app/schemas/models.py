@@ -352,4 +352,8 @@ class MapEtaResponse(BaseModel):
     duration_text: str
     distance_text: str
     map_url: str
+    origin_lat: float | None = None
+    origin_lng: float | None = None
+    steps: list[str] = Field(default_factory=list)
+    mode: str = "driving"
     route_url: str
