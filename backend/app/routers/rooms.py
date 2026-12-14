@@ -9,6 +9,7 @@ from app.schemas.models import (
     RoomJoinRequest,
     RoomMemberResponse,
     RoomResponse,
+    RoomUpdateRequest,
 )
 
 router = APIRouter(prefix="/rooms", tags=["Rooms"])
