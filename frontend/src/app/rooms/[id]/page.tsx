@@ -3,32 +3,31 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CalendarDays, CheckCircle2, Image as ImageIcon, MapPin, MessageCircle, Save, Users, Vote } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, MapPin, MessageCircle, Save, Users, X } from "lucide-react";
 import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { apiRequest, CalendarEventItem, PlanItem, RoomItem } from "@/lib/api";
 
 interface RoomMember {
   user_id: string;
-  role: "admin" | "member";
-  full_name?: string | null;
+  full_name: string;
   avatar_url?: string | null;
-  tastes: string[];
+  role: string;
 }
 
 export default function RoomDetailPage() {
-  const params = useParams();
-  const roomId = String(params.id || "");
+  const params = useParams<{ id: string }>();
+  const roomId = params?.id || "";
 
   const [room, setRoom] = useState<RoomItem | null>(null);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [plans, setPlans] = useState<PlanItem[]>([]);
   const [events, setEvents] = useState<CalendarEventItem[]>([]);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!roomId) return;
@@ -36,117 +35,117 @@ export default function RoomDetailPage() {
       apiRequest<RoomItem>(`/api/v1/rooms/${roomId}`),
       apiRequest<RoomMember[]>(`/api/v1/rooms/${roomId}/members`),
       apiRequest<PlanItem[]>(`/api/v1/plans?room_id=${roomId}`),
-      apiRequest<CalendarEventItem[]>(`/api/v1/calendar?room_id=${roomId}`)
+      apiRequest<CalendarEventItem[]>(`/api/v1/calendar/events?room_id=${roomId}`)
     ])
-      .then(([roomData, membersData, plansData, eventsData]) => {
-        setRoom(roomData);
-        setName(roomData.name);
-        setDescription(roomData.description || "");
-        setMembers(membersData);
-        setPlans(plansData);
-        setEvents(eventsData);
+      .then(([r, m, p, ev]) => {
+        setRoom(r);
+        setName(r.name);
+        setDescription(r.description || "");
+        setMembers(m);
+        setPlans(p);
+        setEvents(ev);
       })
       .catch((err: unknown) => {
-        setMsg(err instanceof Error ? err.message : "No se pudo cargar la Room.");
-      })
-      .finally(() => setLoading(false));
+        setError(err instanceof Error ? err.message : "No se pudo cargar la Room.");
+      });
   }, [roomId]);
 
   async function handleSaveRoom(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
-    setMsg(null);
+    setSavedMsg(null);
+    setError(null);
     try {
       const updated = await apiRequest<RoomItem>(`/api/v1/rooms/${roomId}`, {
         method: "PUT",
         body: JSON.stringify({ name: name.trim(), description: description.trim() })
       });
       setRoom(updated);
-      setMsg("Cambios guardados.");
+      setSavedMsg("Cambios guardados.");
     } catch (err: unknown) {
-      setMsg(err instanceof Error ? err.message : "No se pudo actualizar la Room.");
+      setError(err instanceof Error ? err.message : "No se pudo actualizar la Room.");
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleVote(planId: string) {
+  async function handleVote(planId: string, vote: "yes" | "no") {
     try {
-      const updated = await apiRequest<PlanItem>(`/api/v1/plans/${planId}/vote`, { method: "POST" });
+      const updated = await apiRequest<PlanItem>(`/api/v1/plans/${planId}/vote`, {
+        method: "POST",
+        body: JSON.stringify({ vote })
+      });
       setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     } catch (err: unknown) {
-      setMsg(err instanceof Error ? err.message : "No se pudo registrar el voto.");
+      setError(err instanceof Error ? err.message : "No se pudo registrar el voto.");
     }
   }
 
-  const activeVotes = plans.filter((p) => p.status === "voting" || p.status === "proposed");
-  const visitedPlans = plans.filter((p) => p.status === "completed" || p.status === "scheduled");
+  async function handleMarkVisited(planId: string) {
+    try {
+      const updated = await apiRequest<PlanItem>(`/api/v1/plans/${planId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "completed" })
+      });
+      setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo marcar como visitado.");
+    }
+  }
+
+  const activeVotes = plans.filter((p) => ["voting", "proposed", "scheduled"].includes(p.status));
+  const visitedPlans = plans.filter((p) => p.status === "completed");
 
   return (
     <div className="flex-1 flex flex-col">
       <main className="flex-1 p-3.5 space-y-3.5">
         <RetroWindow title={room ? `Room: ${room.name}` : "Detalle de Room"} pink showBack backHref="/rooms">
-          {loading ? (
-            <p className="text-xs text-[#2D2A32]/75">Cargando información de la Room...</p>
-          ) : (
-            <div className="space-y-3">
-              {room && (
-                <p className="text-xs text-[#2D2A32]/80">
-                  Código de invitación: <code className="bg-white px-1.5 py-0.5 rounded border">{room.invite_code}</code>
-                </p>
-              )}
-
-              <div className="grid grid-cols-3 gap-1.5">
-                <Link
-                  href={`/chat?room=${roomId}&name=${encodeURIComponent(room?.name || "Room")}`}
-                  className="win9x-btn py-1.5 rounded-lg bg-[#8BD3FF] font-pixel text-base flex items-center justify-center gap-1"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" /> Chat
-                </Link>
-                <Link
-                  href={`/vote?room=${roomId}`}
-                  className="win9x-btn py-1.5 rounded-lg bg-[#FFF394] font-pixel text-base flex items-center justify-center gap-1"
-                >
-                  <Vote className="w-3.5 h-3.5" /> Votar
-                </Link>
-                <Link
-                  href={`/gallery?room=${roomId}`}
-                  className="win9x-btn py-1.5 rounded-lg bg-[#C5B4FF] font-pixel text-base flex items-center justify-center gap-1"
-                >
-                  <ImageIcon className="w-3.5 h-3.5" /> Galería
-                </Link>
-              </div>
-
-              <form onSubmit={handleSaveRoom} className="space-y-2 pt-2 border-t border-dashed border-[#2D2A32]/30">
-                <p className="font-pixel text-base text-[#0054E3]">Editar Room</p>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Nombre de la Room"
-                  className="win9x-inset w-full px-3 py-1.5 rounded text-xs"
-                />
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Descripción de la Room"
-                  className="win9x-inset w-full px-3 py-1.5 rounded text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="win9x-btn px-3 py-1.5 rounded-lg bg-[#7EF29D] font-pixel text-base flex items-center gap-1"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {saving ? "Guardando..." : "Guardar cambios"}
-                </button>
-                {msg && <p className="text-xs font-semibold text-[#0054E3]">{msg}</p>}
-              </form>
+          <form onSubmit={handleSaveRoom} className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="px-2 py-0.5 rounded bg-[#FFF394] border border-[#2D2A32] font-pixel text-sm">
+                Código: {room?.invite_code || "..."}
+              </span>
+              <Link
+                href={`/chat?room=${roomId}&name=${encodeURIComponent(room?.name || "Room")}`}
+                className="win9x-btn px-3 py-1.5 rounded-lg bg-[#8BD3FF] font-pixel text-base flex items-center gap-1"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> Abrir Chat
+              </Link>
             </div>
-          )}
+
+            <div>
+              <label className="font-bold block mb-1">Nombre de la Room</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="win9x-inset w-full px-3 py-1.5 rounded-lg text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="font-bold block mb-1">Descripción</label>
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="win9x-inset w-full px-3 py-1.5 rounded-lg text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="win9x-btn w-full py-2 rounded-xl bg-[#7EF29D] font-pixel text-xl flex items-center justify-center gap-1"
+            >
+              <Save className="w-4 h-4" />
+              {saving ? "Guardando..." : "Guardar cambios de la Room"}
+            </button>
+            {savedMsg && <p className="font-bold text-[#0A6E31]">{savedMsg}</p>}
+            {error && <p className="font-bold text-red-700">{error}</p>}
+          </form>
         </RetroWindow>
 
         <RetroWindow title={`Integrantes (${members.length})`}>
@@ -173,32 +172,64 @@ export default function RoomDetailPage() {
           {activeVotes.length === 0 ? (
             <p className="text-xs text-[#2D2A32]/70">No hay votaciones activas en esta Room todavía.</p>
           ) : (
-            <div className="space-y-2">
-              {activeVotes.map((p) => (
-                <div key={p.id} className="win9x-inset rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold truncate">{p.title}</p>
-                    <p className="text-[#2D2A32]/75 flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-[#FF4FA3] shrink-0" />
-                      <span className="truncate">{p.place_name || "Lugar por definir"}</span>
-                    </p>
+            <div className="space-y-2.5">
+              {activeVotes.map((p) => {
+                const yesCount = p.yes_votes ?? p.votes_count ?? 0;
+                const noCount = p.no_votes ?? 0;
+                const accepted = Boolean(p.is_accepted || p.status === "scheduled");
+                return (
+                  <div key={p.id} className="win9x-inset rounded-xl p-2.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold truncate">{p.title}</p>
+                        <p className="text-[#2D2A32]/75 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-[#FF4FA3] shrink-0" />
+                          <span className="truncate">{p.place_name || "Lugar por definir"}</span>
+                        </p>
+                      </div>
+                      {accepted && (
+                        <span className="px-2 py-0.5 rounded bg-[#7EF29D] border border-[#2D2A32] font-pixel text-xs flex items-center gap-1 shrink-0">
+                          <CheckCircle2 className="w-3 h-3 text-[#0A6E31]" /> Aceptado
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleVote(p.id, "yes")}
+                        className={`win9x-btn flex-1 py-1 rounded font-pixel text-sm flex items-center justify-center gap-1 ${
+                          p.user_vote === "yes" ? "bg-[#7EF29D]" : "bg-white"
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#0A6E31]" /> Sí ({yesCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleVote(p.id, "no")}
+                        className={`win9x-btn flex-1 py-1 rounded font-pixel text-sm flex items-center justify-center gap-1 ${
+                          p.user_vote === "no" ? "bg-[#FF9EC7]" : "bg-white"
+                        }`}
+                      >
+                        <X className="w-3.5 h-3.5 text-red-700" /> No ({noCount})
+                      </button>
+                      {accepted && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkVisited(p.id)}
+                          className="win9x-btn px-2.5 py-1 rounded bg-[#8BD3FF] font-pixel text-sm shrink-0"
+                        >
+                          Ya visitado
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleVote(p.id)}
-                    className={`win9x-btn px-2.5 py-1 rounded font-pixel text-sm shrink-0 ${
-                      p.user_voted ? "bg-[#7EF29D]" : "bg-[#FFF394]"
-                    }`}
-                  >
-                    {p.user_voted ? "Votado" : "Votar"} ({p.votes_count}/{p.target_votes})
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </RetroWindow>
 
-        <RetroWindow title="Lugares visitados y salidas agendadas">
+        <RetroWindow title={`Lugares visitados y salidas agendadas (${visitedPlans.length + events.length})`}>
           {visitedPlans.length === 0 && events.length === 0 ? (
             <p className="text-xs text-[#2D2A32]/70">Aún no hay salidas registradas en esta Room.</p>
           ) : (
@@ -212,7 +243,7 @@ export default function RoomDetailPage() {
                     <p className="text-[#2D2A32]/75">{p.place_name || "Sin lugar"}</p>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-[#7EF29D] border border-[#2D2A32] font-pixel text-xs">
-                    {p.status}
+                    Visitado
                   </span>
                 </div>
               ))}

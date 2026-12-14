@@ -1,8 +1,8 @@
-"use client";
+﻿"use client";
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Send, Vote } from "lucide-react";
+import { Check, CheckCircle2, Send, X } from "lucide-react";
 import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { VideoExtractionCard } from "@/components/retro/VideoExtractionCard";
@@ -31,7 +31,7 @@ function ChatContent() {
     ])
       .then(([msgs, roomPlans]) => {
         setMessages(msgs);
-        setPolls(roomPlans.filter((p) => p.status === "voting" || p.status === "proposed"));
+        setPolls(roomPlans.filter((p) => ["voting", "proposed", "scheduled"].includes(p.status)));
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : "No se pudo cargar el chat.");
@@ -39,12 +39,27 @@ function ChatContent() {
       .finally(() => setLoading(false));
   }, [roomId]);
 
-  async function handleVote(planId: string) {
+  async function handleVote(planId: string, vote: "yes" | "no") {
     try {
-      const updated = await apiRequest<PlanItem>(`/api/v1/plans/${planId}/vote`, { method: "POST" });
+      const updated = await apiRequest<PlanItem>(`/api/v1/plans/${planId}/vote`, {
+        method: "POST",
+        body: JSON.stringify({ vote })
+      });
       setPolls((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "No se pudo registrar tu voto.");
+    }
+  }
+
+  async function handleMarkVisited(planId: string) {
+    try {
+      await apiRequest<PlanItem>(`/api/v1/plans/${planId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "completed" })
+      });
+      setPolls((prev) => prev.filter((p) => p.id !== planId));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo marcar como visitado.");
     }
   }
 
@@ -74,24 +89,55 @@ function ChatContent() {
         {polls.length > 0 && (
           <RetroWindow title="Votación activa en esta Room" pink>
             <div className="space-y-2">
-              {polls.map((p) => (
-                <div key={p.id} className="win9x-inset rounded-xl p-2 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold truncate">{p.title}</p>
-                    <p className="text-[#2D2A32]/75 truncate">{p.place_name || "Lugar por definir"}</p>
+              {polls.map((p) => {
+                const yesCount = p.yes_votes ?? p.votes_count ?? 0;
+                const noCount = p.no_votes ?? 0;
+                const accepted = Boolean(p.is_accepted || p.status === "scheduled");
+                return (
+                  <div key={p.id} className="win9x-inset rounded-xl p-2.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold truncate">{p.title}</p>
+                        <p className="text-[#2D2A32]/75 truncate">{p.place_name || "Lugar por definir"}</p>
+                      </div>
+                      {accepted && (
+                        <span className="px-2 py-0.5 rounded bg-[#7EF29D] border border-[#2D2A32] font-pixel text-xs flex items-center gap-1 shrink-0">
+                          <CheckCircle2 className="w-3 h-3 text-[#0A6E31]" /> Aceptado
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleVote(p.id, "yes")}
+                        className={`win9x-btn flex-1 py-1 rounded font-pixel text-sm flex items-center justify-center gap-1 ${
+                          p.user_vote === "yes" ? "bg-[#7EF29D]" : "bg-white"
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#0A6E31]" /> Sí ({yesCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleVote(p.id, "no")}
+                        className={`win9x-btn flex-1 py-1 rounded font-pixel text-sm flex items-center justify-center gap-1 ${
+                          p.user_vote === "no" ? "bg-[#FF9EC7]" : "bg-white"
+                        }`}
+                      >
+                        <X className="w-3.5 h-3.5 text-red-700" /> No ({noCount})
+                      </button>
+                      {accepted && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkVisited(p.id)}
+                          className="win9x-btn px-2.5 py-1 rounded bg-[#8BD3FF] font-pixel text-sm shrink-0"
+                        >
+                          Ya visitado
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleVote(p.id)}
-                    className={`win9x-btn px-2.5 py-1 rounded font-pixel text-sm flex items-center gap-1 shrink-0 ${
-                      p.user_voted ? "bg-[#7EF29D]" : "bg-[#FFF394]"
-                    }`}
-                  >
-                    <Vote className="w-3.5 h-3.5" />
-                    {p.user_voted ? "Votado" : "Votar"} ({p.votes_count}/{p.target_votes})
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </RetroWindow>
         )}

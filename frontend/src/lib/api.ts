@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+﻿import { supabase } from "./supabase";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "https://juntos-production-f26411d3.up.railway.app")
   .trim()
@@ -27,8 +27,6 @@ export interface VideoExtraction {
   price_notes?: string | null;
   category: string;
   what_is_there: string;
-  // El backend valida RecommendedGroup al extraer, pero filas editadas o
-  // viejas pueden traer otros textos o venir vacías.
   recommended_for?: (RecommendedGroup | string)[] | null;
   suggested_title: string;
   summary: string;
@@ -53,8 +51,29 @@ export interface PlanItem {
   status: string;
   target_votes: number;
   votes_count: number;
+  yes_votes?: number;
+  no_votes?: number;
   user_voted: boolean;
+  user_vote?: "yes" | "no" | null;
+  is_accepted?: boolean;
   scheduled_at?: string | null;
+}
+
+export interface AssistantSuggestionItem {
+  title: string;
+  category: string;
+  place_name: string;
+  price_summary: string;
+  what_is_there: string;
+  match_percentage: number;
+  recommended_for: string[];
+  reason: string;
+}
+
+export interface AssistantSuggestResponse {
+  reply: string;
+  suggestions: AssistantSuggestionItem[];
+  extracted_video?: VideoExtraction | null;
 }
 
 export interface RoomItem {
