@@ -1,12 +1,19 @@
-﻿"use client";
+"use client";
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Check, CheckCircle2, MapPin, X } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, MapPin, X } from "lucide-react";
 import { BottomNav } from "@/components/retro/BottomNav";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { apiRequest, PlanItem } from "@/lib/api";
+
+function defaultDateTimeLocal() {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  d.setMinutes(0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T18:00`;
+}
 
 function VoteContent() {
   const searchParams = useSearchParams();
@@ -15,6 +22,9 @@ function VoteContent() {
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [schedulingId, setSchedulingId] = useState<string | null>(null);
+  const [scheduleAt, setScheduleAt] = useState(defaultDateTimeLocal());
+  const [savingCal, setSavingCal] = useState(false);
 
   useEffect(() => {
     const query = roomId ? `?room_id=${roomId}` : "";
@@ -55,6 +65,33 @@ function VoteContent() {
       setStatusMsg("¡Listo! Se movió al apartado de lugares visitados.");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "No se pudo marcar como visitado.");
+    }
+  }
+
+  async function handleAddToCalendar(plan: PlanItem) {
+    if (!scheduleAt) return;
+    setSavingCal(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await apiRequest("/api/v1/calendar", {
+        method: "POST",
+        body: JSON.stringify({
+          room_id: plan.room_id || roomId || undefined,
+          plan_id: plan.id,
+          title: plan.title,
+          location_name: plan.place_name || plan.address || undefined,
+          latitude: plan.latitude ?? undefined,
+          longitude: plan.longitude ?? undefined,
+          start_at: new Date(scheduleAt).toISOString()
+        })
+      });
+      setSchedulingId(null);
+      setStatusMsg(`"${plan.title}" agregado al calendario.`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo agregar al calendario.");
+    } finally {
+      setSavingCal(false);
     }
   }
 
@@ -119,13 +156,43 @@ function VoteContent() {
                       </div>
 
                       {accepted && (
-                        <button
-                          type="button"
-                          onClick={() => handleMarkVisited(opt.id)}
-                          className="win9x-btn w-full py-1.5 rounded-lg bg-[#8BD3FF] font-pixel text-base flex items-center justify-center gap-1"
-                        >
-                          <CheckCircle2 className="w-4 h-4" /> Ya visitado (pasar a visitados)
-                        </button>
+                        <div className="space-y-2 pt-1">
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSchedulingId(schedulingId === opt.id ? null : opt.id)}
+                              className="win9x-btn py-1.5 rounded-lg bg-[#FFF394] font-pixel text-sm flex items-center justify-center gap-1"
+                            >
+                              <CalendarDays className="w-3.5 h-3.5" /> Agregar a calendario
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMarkVisited(opt.id)}
+                              className="win9x-btn py-1.5 rounded-lg bg-[#8BD3FF] font-pixel text-sm flex items-center justify-center gap-1"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Ya visitado
+                            </button>
+                          </div>
+
+                          {schedulingId === opt.id && (
+                            <div className="flex gap-2 items-center">
+                              <input
+                                type="datetime-local"
+                                value={scheduleAt}
+                                onChange={(e) => setScheduleAt(e.target.value)}
+                                className="win9x-inset flex-1 px-2 py-1 rounded text-xs"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingCal}
+                                onClick={() => handleAddToCalendar(opt)}
+                                className="win9x-btn px-3 py-1 rounded bg-[#7EF29D] font-pixel text-sm"
+                              >
+                                {savingCal ? "..." : "Guardar"}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   );
@@ -133,7 +200,14 @@ function VoteContent() {
               </div>
             )}
 
-            {statusMsg && <p className="text-xs font-bold text-[#0A6E31]">{statusMsg}</p>}
+            {statusMsg && (
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#0A6E31]">
+                <span>{statusMsg}</span>
+                <Link href="/calendar" className="underline text-[#0054E3]">
+                  Ver calendario
+                </Link>
+              </div>
+            )}
             {error && <p className="text-xs font-bold text-red-700">{error}</p>}
 
             <Link

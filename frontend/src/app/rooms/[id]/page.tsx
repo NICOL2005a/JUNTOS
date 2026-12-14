@@ -15,6 +15,13 @@ interface RoomMember {
   role: string;
 }
 
+function defaultDateTimeLocal() {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  d.setMinutes(0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T18:00`;
+}
+
 export default function RoomDetailPage() {
   const params = useParams<{ id: string }>();
   const roomId = params?.id || "";
@@ -28,6 +35,9 @@ export default function RoomDetailPage() {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [schedulingId, setSchedulingId] = useState<string | null>(null);
+  const [scheduleAt, setScheduleAt] = useState(defaultDateTimeLocal());
+  const [savingCal, setSavingCal] = useState(false);
 
   useEffect(() => {
     if (!roomId) return;
@@ -35,7 +45,7 @@ export default function RoomDetailPage() {
       apiRequest<RoomItem>(`/api/v1/rooms/${roomId}`),
       apiRequest<RoomMember[]>(`/api/v1/rooms/${roomId}/members`),
       apiRequest<PlanItem[]>(`/api/v1/plans?room_id=${roomId}`),
-      apiRequest<CalendarEventItem[]>(`/api/v1/calendar/events?room_id=${roomId}`)
+      apiRequest<CalendarEventItem[]>(`/api/v1/calendar?room_id=${roomId}`)
     ])
       .then(([r, m, p, ev]) => {
         setRoom(r);
@@ -91,6 +101,33 @@ export default function RoomDetailPage() {
       setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "No se pudo marcar como visitado.");
+    }
+  }
+
+  async function handleAddToCalendar(plan: PlanItem) {
+    if (!scheduleAt) return;
+    setSavingCal(true);
+    setError(null);
+    try {
+      const created = await apiRequest<CalendarEventItem>("/api/v1/calendar", {
+        method: "POST",
+        body: JSON.stringify({
+          room_id: roomId,
+          plan_id: plan.id,
+          title: plan.title,
+          location_name: plan.place_name || plan.address || undefined,
+          latitude: plan.latitude ?? undefined,
+          longitude: plan.longitude ?? undefined,
+          start_at: new Date(scheduleAt).toISOString()
+        })
+      });
+      setEvents((prev) => [...prev, created]);
+      setSchedulingId(null);
+      setSavedMsg(`"${plan.title}" agregado al calendario.`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo agregar al calendario.");
+    } finally {
+      setSavingCal(false);
     }
   }
 
@@ -212,16 +249,45 @@ export default function RoomDetailPage() {
                       >
                         <X className="w-3.5 h-3.5 text-red-700" /> No ({noCount})
                       </button>
-                      {accepted && (
-                        <button
-                          type="button"
-                          onClick={() => handleMarkVisited(p.id)}
-                          className="win9x-btn px-2.5 py-1 rounded bg-[#8BD3FF] font-pixel text-sm shrink-0"
-                        >
-                          Ya visitado
-                        </button>
-                      )}
                     </div>
+                    {accepted && (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSchedulingId(schedulingId === p.id ? null : p.id)}
+                            className="win9x-btn py-1 rounded bg-[#FFF394] font-pixel text-sm flex items-center justify-center gap-1"
+                          >
+                            <CalendarDays className="w-3.5 h-3.5" /> Agregar a calendario
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkVisited(p.id)}
+                            className="win9x-btn py-1 rounded bg-[#8BD3FF] font-pixel text-sm"
+                          >
+                            Ya visitado
+                          </button>
+                        </div>
+                        {schedulingId === p.id && (
+                          <div className="flex gap-2 items-center">
+                            <input
+                              type="datetime-local"
+                              value={scheduleAt}
+                              onChange={(e) => setScheduleAt(e.target.value)}
+                              className="win9x-inset flex-1 px-2 py-1 rounded text-xs"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingCal}
+                              onClick={() => handleAddToCalendar(p)}
+                              className="win9x-btn px-3 py-1 rounded bg-[#7EF29D] font-pixel text-sm"
+                            >
+                              {savingCal ? "..." : "Guardar"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
