@@ -10,7 +10,7 @@ from app.schemas.models import (
     VideoExtractResponse,
 )
 from app.services.gemini_service import detect_platform, extract_video_details_with_gemini
-from app.services.maps_service import geocode_place
+from app.services.maps_service import build_google_maps_url, geocode_place
 from app.services.recommendation_service import compute_match_percentage
 
 router = APIRouter(prefix="/videos", tags=["Extracción de Video con Gemini"])
@@ -142,6 +142,7 @@ async def override_extraction_manually(
 ):
     admin = get_supabase_admin()
     updates = payload.model_dump(exclude_none=True)
+    geo: dict = {}
     if updates.get("place_name") or updates.get("city_or_zone"):
         geo = await geocode_place(updates.get("place_name"), updates.get("city_or_zone"))
         if geo.get("latitude") is not None:
@@ -161,6 +162,16 @@ async def override_extraction_manually(
     if not res.data:
         raise HTTPException(status_code=404, detail="Extracción no encontrada.")
     row = res.data[0]
+    raw_gemini = (row.get("raw_payload") or {}).get("gemini") or {}
+
+    map_url = geo.get("map_url")
+    if not map_url:
+        map_query = row.get("formatted_address") or row.get("place_name") or row.get("city_or_zone")
+        if row.get("latitude") is not None and row.get("longitude") is not None:
+            map_url = build_google_maps_url(map_query or "", row["latitude"], row["longitude"])
+        elif map_query:
+            map_url = build_google_maps_url(map_query)
+
     return VideoExtractResponse(
         id=row["id"],
         source_url=row["source_url"],
@@ -171,6 +182,7 @@ async def override_extraction_manually(
         formatted_address=row.get("formatted_address"),
         latitude=row.get("latitude"),
         longitude=row.get("longitude"),
+        map_url=map_url,
         price_summary=row.get("price_summary") or "No especificado",
         estimated_price_min=row.get("estimated_price_min"),
         estimated_price_max=row.get("estimated_price_max"),
@@ -180,6 +192,7 @@ async def override_extraction_manually(
         recommended_for=row.get("recommended_for") or [],
         suggested_title=row.get("place_name") or "Plan editado",
         summary=row.get("summary") or "",
+        restriction_reason=raw_gemini.get("restriction_reason"),
     )
 
 

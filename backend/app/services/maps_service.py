@@ -44,7 +44,8 @@ async def geocode_place(
         }
 
     url = "https://maps.googleapis.com/maps/api/geocode/json"
-    params = {"address": query, "key": settings.maps_api_key, "language": "es"}
+    # region=mx sesga los resultados hacia México (no excluye otros países).
+    params = {"address": query, "key": settings.maps_api_key, "language": "es", "region": "mx"}
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             resp = await client.get(url, params=params)

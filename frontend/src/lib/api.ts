@@ -5,14 +5,17 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "https://juntos-production-
   .replace(/^["']|["']$/g, "")
   .replace(/\/+$/, "");
 
+export type LocationConfidence = "high" | "medium" | "low" | "none";
+export type RecommendedGroup = "pareja" | "amigos" | "familia";
+
 export interface VideoExtraction {
-  id?: string;
+  id?: string | null;
   source_url: string;
   platform: string;
   place_name?: string | null;
   city_or_zone?: string | null;
   address_hint?: string | null;
-  location_confidence: "high" | "medium" | "low" | "none";
+  location_confidence: LocationConfidence;
   formatted_address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -24,7 +27,9 @@ export interface VideoExtraction {
   price_notes?: string | null;
   category: string;
   what_is_there: string;
-  recommended_for: string[];
+  // El backend valida RecommendedGroup al extraer, pero filas editadas o
+  // viejas pueden traer otros textos o venir vacías.
+  recommended_for?: (RecommendedGroup | string)[] | null;
   suggested_title: string;
   summary: string;
   is_restricted_or_ambiguous: boolean;

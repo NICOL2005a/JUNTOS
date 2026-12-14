@@ -1,7 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
-import { ExternalLink, MapPin, Sparkles, Tag, Vote } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  ExternalLink,
+  MapPin,
+  Sparkles,
+  Tag,
+  Users,
+  Vote
+} from "lucide-react";
 import { apiRequest, VideoExtraction } from "@/lib/api";
 
 interface VideoExtractionCardProps {
@@ -10,33 +18,129 @@ interface VideoExtractionCardProps {
   onUpdated?: (updated: VideoExtraction) => void;
 }
 
+const AUDIENCE_LABELS: Record<string, string> = {
+  pareja: "Pareja",
+  amigos: "Amigos",
+  familia: "Familia"
+};
+
+const DOLLAR_CURRENCIES = new Set(["MXN", "USD", "CAD", "COP", "ARS", "CLP"]);
+
+function formatAmount(value: number): string {
+  return new Intl.NumberFormat("es-MX", {
+    maximumFractionDigits: Number.isInteger(value) ? 0 : 2
+  }).format(value);
+}
+
+/** "$150 - $300 MXN", "Desde $150 MXN", "Hasta $300 MXN" o null si no hay datos. */
+export function formatPriceRange(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  currency: string | null | undefined
+): string | null {
+  const hasMin = typeof min === "number" && Number.isFinite(min);
+  const hasMax = typeof max === "number" && Number.isFinite(max);
+  if (!hasMin && !hasMax) return null;
+
+  const code = (currency || "MXN").toUpperCase();
+  const symbol = DOLLAR_CURRENCIES.has(code) ? "$" : "";
+  const fmt = (v: number) => `${symbol}${formatAmount(v)}`;
+
+  if (hasMin && hasMax) {
+    return min === max ? `${fmt(min)} ${code}` : `${fmt(min)} - ${fmt(max)} ${code}`;
+  }
+  if (hasMin) return `Desde ${fmt(min as number)} ${code}`;
+  return `Hasta ${fmt(max as number)} ${code}`;
+}
+
+function normalize(text: string | null | undefined): string {
+  return (text || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** Solo muestra el resumen si aporta algo distinto a "Qué hay". */
+function summaryIsUseful(summary: string | null | undefined, whatIsThere: string | null | undefined) {
+  const s = normalize(summary);
+  const w = normalize(whatIsThere);
+  if (!s) return false;
+  if (!w) return true;
+  return s !== w && !w.includes(s) && !s.includes(w);
+}
+
+/**
+ * El PATCH regresa varios campos con valores por defecto (título = nombre del
+ * lugar, match en null, sin price_notes...). Se combinan con lo que ya había
+ * para no perder información en pantalla.
+ */
+function mergePatchedExtraction(
+  prev: VideoExtraction,
+  patched: VideoExtraction
+): VideoExtraction {
+  return {
+    ...prev,
+    place_name: patched.place_name ?? prev.place_name,
+    city_or_zone: patched.city_or_zone ?? prev.city_or_zone,
+    formatted_address: patched.formatted_address ?? prev.formatted_address,
+    latitude: patched.latitude ?? prev.latitude,
+    longitude: patched.longitude ?? prev.longitude,
+    location_confidence: patched.location_confidence ?? prev.location_confidence,
+    map_url: patched.map_url ?? prev.map_url,
+    price_summary: patched.price_summary || prev.price_summary,
+    estimated_price_min: patched.estimated_price_min ?? prev.estimated_price_min,
+    estimated_price_max: patched.estimated_price_max ?? prev.estimated_price_max,
+    currency: patched.currency || prev.currency,
+    category: patched.category || prev.category,
+    what_is_there: patched.what_is_there || prev.what_is_there,
+    restriction_reason: patched.restriction_reason ?? prev.restriction_reason,
+    // Tras completar los datos a mano ya no se considera ambiguo.
+    is_restricted_or_ambiguous: false
+  };
+}
+
 export function VideoExtractionCard({
   extraction,
   onConverted,
   onUpdated
 }: VideoExtractionCardProps) {
+  // Estado local: assistant y chat no pasan onUpdated, así que la tarjeta
+  // necesita su propia copia para reflejar lo que regresa el PATCH.
+  const [data, setData] = useState<VideoExtraction>(extraction);
   const [editing, setEditing] = useState(extraction.is_restricted_or_ambiguous);
   const [placeName, setPlaceName] = useState(extraction.place_name || "");
   const [priceSummary, setPriceSummary] = useState(extraction.price_summary || "");
   const [saving, setSaving] = useState(false);
   const [convertedMsg, setConvertedMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setData(extraction);
+  }, [extraction]);
+
+  function applyUpdate(next: VideoExtraction) {
+    setData(next);
+    setPlaceName(next.place_name || "");
+    setPriceSummary(next.price_summary || "");
+    onUpdated?.(next);
+  }
+
+  function localEdit(): VideoExtraction {
+    return {
+      ...data,
+      place_name: placeName || data.place_name,
+      price_summary: priceSummary || data.price_summary,
+      is_restricted_or_ambiguous: false
+    };
+  }
+
   async function handleManualSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!extraction.id) {
-      onUpdated?.({
-        ...extraction,
-        place_name: placeName || extraction.place_name,
-        price_summary: priceSummary || extraction.price_summary,
-        is_restricted_or_ambiguous: false
-      });
+    if (!data.id) {
+      applyUpdate(localEdit());
       setEditing(false);
       return;
     }
     setSaving(true);
     try {
-      const updated = await apiRequest<VideoExtraction>(
-        `/api/v1/videos/extractions/${extraction.id}`,
+      const patched = await apiRequest<VideoExtraction>(
+        `/api/v1/videos/extractions/${data.id}`,
         {
           method: "PATCH",
           body: JSON.stringify({
@@ -45,15 +149,10 @@ export function VideoExtractionCard({
           })
         }
       );
-      onUpdated?.(updated);
+      applyUpdate(mergePatchedExtraction(data, patched));
       setEditing(false);
     } catch {
-      onUpdated?.({
-        ...extraction,
-        place_name: placeName || extraction.place_name,
-        price_summary: priceSummary || extraction.price_summary,
-        is_restricted_or_ambiguous: false
-      });
+      applyUpdate(localEdit());
       setEditing(false);
     } finally {
       setSaving(false);
@@ -61,14 +160,14 @@ export function VideoExtractionCard({
   }
 
   async function handleConvertToPlan() {
-    if (!extraction.id) {
+    if (!data.id) {
       setConvertedMsg("Guardado como propuesta para votación.");
       onConverted?.();
       return;
     }
     setSaving(true);
     try {
-      await apiRequest(`/api/v1/videos/extractions/${extraction.id}/to-plan`, {
+      await apiRequest(`/api/v1/videos/extractions/${data.id}/to-plan`, {
         method: "POST",
         body: JSON.stringify({ status: "voting", target_votes: 5 })
       });
@@ -81,67 +180,135 @@ export function VideoExtractionCard({
     }
   }
 
+  const audiences = (data.recommended_for ?? []).filter(Boolean);
+  const placeLabel = data.place_name || data.city_or_zone || "Por confirmar manualmente";
+  const showZoneUnderPlace =
+    !!data.place_name && !!data.city_or_zone && !normalize(data.formatted_address).includes(normalize(data.city_or_zone));
+  const showAddress =
+    !!data.formatted_address && normalize(data.formatted_address) !== normalize(placeLabel);
+  const priceRange = formatPriceRange(
+    data.estimated_price_min,
+    data.estimated_price_max,
+    data.currency
+  );
+  const showRange = !!priceRange && normalize(priceRange) !== normalize(data.price_summary);
+  const showSummary = summaryIsUseful(data.summary, data.what_is_there);
+
   return (
-    <div className="win9x-inset rounded-xl p-3 space-y-2 text-sm">
+    <div className="win9x-inset rounded-xl p-3 space-y-2.5 text-sm">
+      {/* Encabezado / badges */}
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <span className="inline-block px-2 py-0.5 rounded bg-[#C5B4FF] border border-[#2D2A32] font-pixel text-sm uppercase mr-1.5">
-            {extraction.platform}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-block px-2 py-0.5 rounded bg-[#C5B4FF] border border-[#2D2A32] font-pixel text-sm uppercase">
+            {data.platform}
           </span>
-          <span className="inline-block px-2 py-0.5 rounded bg-[#FFF394] border border-[#2D2A32] font-pixel text-sm">
-            {extraction.category}
-          </span>
+          {data.category && (
+            <span className="inline-block px-2 py-0.5 rounded bg-[#FFF394] border border-[#2D2A32] font-pixel text-sm">
+              {data.category}
+            </span>
+          )}
+          {audiences.map((group) => (
+            <span
+              key={group}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#8BD3FF] border border-[#2D2A32] font-pixel text-sm"
+            >
+              <Users className="w-3 h-3" />
+              {AUDIENCE_LABELS[group] ?? group}
+            </span>
+          ))}
         </div>
-        {typeof extraction.match_percentage === "number" && (
-          <span className="px-2 py-0.5 rounded-full bg-[#7EF29D] border border-[#2D2A32] font-pixel text-base">
-            {extraction.match_percentage}% Match
+        {typeof data.match_percentage === "number" && (
+          <span className="px-2 py-0.5 rounded-full bg-[#7EF29D] border border-[#2D2A32] font-pixel text-base shrink-0">
+            {data.match_percentage}% Match
           </span>
         )}
       </div>
 
-      <h4 className="font-bold text-base text-[#1F1D2B] leading-snug">
-        {extraction.suggested_title}
-      </h4>
-
-      <div className="space-y-1 text-xs text-[#2D2A32]">
-        <p className="flex items-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 text-[#FF4FA3] shrink-0" />
-          <span>
-            <strong>Lugar:</strong>{" "}
-            {extraction.place_name || extraction.city_or_zone || "Por confirmar manualmente"}
-          </span>
-          {extraction.map_url && (
-            <a
-              href={extraction.map_url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[#0054E3] underline inline-flex items-center gap-0.5 ml-1"
-            >
-              Mapa <ExternalLink className="w-3 h-3" />
-            </a>
-          )}
-        </p>
-        <p className="flex items-center gap-1.5">
-          <Tag className="w-3.5 h-3.5 text-[#0054E3] shrink-0" />
-          <span>
-            <strong>Precio:</strong> {extraction.price_summary}
-          </span>
-        </p>
-        <p className="flex items-start gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[#FF8C00] shrink-0 mt-0.5" />
-          <span>
-            <strong>Qué hay:</strong> {extraction.what_is_there}
-          </span>
-        </p>
+      {/* Título y resumen */}
+      <div className="space-y-0.5">
+        <h4 className="font-bold text-base text-[#1F1D2B] leading-snug">
+          {data.suggested_title}
+        </h4>
+        {showSummary && (
+          <p className="text-xs text-[#2D2A32]/80 leading-relaxed">{data.summary}</p>
+        )}
       </div>
 
-      {extraction.is_restricted_or_ambiguous && (
-        <div className="bg-[#FFF394]/70 border border-[#2D2A32] rounded-lg p-2 text-xs">
-          <strong>Aviso:</strong>{" "}
-          {extraction.restriction_reason ||
-            "Este enlace es privado o no menciona lugar/precio exactos. Puedes completarlos abajo."}
+      {/* Alerta */}
+      {data.is_restricted_or_ambiguous && (
+        <div className="flex items-start gap-1.5 bg-[#FFF394]/70 border border-[#2D2A32] rounded-lg p-2 text-xs">
+          <AlertTriangle className="w-3.5 h-3.5 text-[#FF8C00] shrink-0 mt-0.5" />
+          <span>
+            <strong>Aviso:</strong>{" "}
+            {data.restriction_reason ||
+              "Este enlace es privado o no menciona lugar/precio exactos. Puedes completarlos abajo."}
+          </span>
         </div>
       )}
+
+      <div className="space-y-2 text-xs text-[#2D2A32]">
+        {/* Ubicación */}
+        <section className="rounded-lg border border-[#2D2A32]/30 bg-white/60 p-2 space-y-1">
+          <div className="flex items-start justify-between gap-2">
+            <p className="flex items-start gap-1.5 min-w-0">
+              <MapPin className="w-3.5 h-3.5 text-[#FF4FA3] shrink-0 mt-0.5" />
+              <span className="min-w-0">
+                <strong>Lugar:</strong> {placeLabel}
+              </span>
+            </p>
+            {data.map_url && (
+              <a
+                href={data.map_url}
+                target="_blank"
+                rel="noreferrer"
+                className="win9x-btn shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ECE9D8] font-pixel text-sm text-[#0054E3]"
+              >
+                Ver mapa <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+          {showZoneUnderPlace && (
+            <p className="pl-5 text-[#2D2A32]/80">{data.city_or_zone}</p>
+          )}
+          {showAddress && (
+            <p className="pl-5 text-[11px] text-[#2D2A32]/60 break-words">
+              {data.formatted_address}
+            </p>
+          )}
+        </section>
+
+        {/* Costos */}
+        <section className="rounded-lg border border-[#2D2A32]/30 bg-white/60 p-2 space-y-1">
+          <p className="flex items-start gap-1.5">
+            <Tag className="w-3.5 h-3.5 text-[#0054E3] shrink-0 mt-0.5" />
+            <span>
+              <strong>Precio:</strong> {data.price_summary || "No especificado"}
+            </span>
+          </p>
+          {showRange && (
+            <p className="pl-5">
+              <span className="inline-block px-1.5 py-0.5 rounded bg-[#7EF29D]/60 border border-[#2D2A32]/40 font-pixel text-sm">
+                {priceRange}
+              </span>
+            </p>
+          )}
+          {data.price_notes && (
+            <p className="pl-5 text-[11px] italic text-[#2D2A32]/60">{data.price_notes}</p>
+          )}
+        </section>
+
+        {/* Qué hay */}
+        {data.what_is_there && (
+          <section className="rounded-lg border border-[#2D2A32]/30 bg-white/60 p-2">
+            <p className="flex items-start gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#FF8C00] shrink-0 mt-0.5" />
+              <span>
+                <strong>Qué hay:</strong> {data.what_is_there}
+              </span>
+            </p>
+          </section>
+        )}
+      </div>
 
       {editing ? (
         <form onSubmit={handleManualSave} className="space-y-2 pt-1 border-t border-dashed border-[#2D2A32]/40">
